@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Don't Tap The White Tile - 別踩白塊兒</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      background: #1a1a24;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+    }
+
+    #game-container {
+      position: relative;
+      width: 100%;
+      max-width: 400px;
+      height: 100vh;
+      max-height: 700px;
+      background: #fff;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* 上方即時計分板 */
+    #score-board {
+      position: absolute;
+      top: 20px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 3rem;
+      font-weight: 900;
+      color: #ff3366;
+      pointer-events: none;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.15);
+      z-index: 10;
+    }
+
+    /* 準備開始提示 */
+    #ready-hint {
+      position: absolute;
+      top: 80px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 0.85rem;
+      font-weight: bold;
+      color: #b45309;
+      background: rgba(254, 240, 138, 0.92);
+      padding: 6px 14px;
+      margin: 0 auto;
+      width: fit-content;
+      border-radius: 20px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+      pointer-events: none;
+      z-index: 15;
+      animation: pulse 1s infinite alternate;
+    }
+
+    @keyframes pulse {
+      from { transform: scale(0.96); }
+      to { transform: scale(1.04); }
+    }
+
+    /* 遮罩面板 (開始 / 結束) */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.75);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      color: #fff;
+      z-index: 20;
+      backdrop-filter: blur(4px);
+    }
+
+    .overlay h1 {
+      font-size: 2.2rem;
+      margin-bottom: 15px;
+      letter-spacing: 2px;
+      text-align: center;
+    }
+
+    .overlay p {
+      font-size: 1.1rem;
+      color: #ccc;
+      margin-bottom: 25px;
+    }
+
+    .btn {
+      padding: 14px 38px;
+      font-size: 1.2rem;
+      font-weight: bold;
+      color: #fff;
+      background: linear-gradient(135deg, #ff3366, #ff6b8b);
+      border: none;
+      border-radius: 30px;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(255, 51, 102, 0.4);
+      transition: transform 0.1s, box-shadow 0.1s;
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+      box-shadow: 0 2px 10px rgba(255, 51, 102, 0.3);
+    }
+
+    .hide {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="game-container">
+    <div id="score-board">0</div>
+    <div id="ready-hint" class="hide">👇 點擊底部「開始」黑塊啟動！</div>
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 開始畫面 -->
+    <div id="start-screen" class="overlay">
+      <h1>別踩白塊兒</h1>
+      <p>點擊黑塊，演奏鋼琴曲！</p>
+      <button class="btn" id="start-btn">開始遊戲</button>
+    </div>
+
+    <!-- 結束畫面 -->
+    <div id="game-over-screen" class="overlay hide">
+      <h1 style="color: #ff4757;">GAME OVER</h1>
+      <p id="final-score">得分：0</p>
+      <p id="best-score" style="font-size: 0.95rem; margin-top: -15px;">歷史最高：0</p>
+      <button class="btn" id="restart-btn">再試一次</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreBoard = document.getElementById('score-board');
+    const readyHint = document.getElementById('ready-hint');
+    const startScreen = document.getElementById('start-screen');
+    const gameOverScreen = document.getElementById('game-over-screen');
+    const finalScoreEl = document.getElementById('final-score');
+    const bestScoreEl = document.getElementById('best-score');
+    const startBtn = document.getElementById('start-btn');
+    const restartBtn = document.getElementById('restart-btn');
+
+    // 遊戲參數
+    const COLS = 4;
+    const ROWS_VISIBLE = 4;
+    let width, height, rowHeight, colWidth;
+    let rows = [];
+    let score = 0;
+    let speed = 4;
+    let isPlaying = false;
+    let isReady = false;
+    let animationId = null;
+    let ignoreClickUntil = 0;
+
+    // 音訊合成器 (Web Audio API)
+    let audioCtx = null;
+    function initAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    // 《給愛麗絲》簡化主旋律頻率 (Hz)
+    const melody = [
+      659.25, 622.25, 659.25, 622.25, 659.25, 493.88, 587.33, 523.25, 440.00,
+      261.63, 329.63, 440.00, 493.88, 329.63, 415.30, 493.88, 523.25,
+      329.63, 659.25, 622.25, 659.25, 622.25, 659.25, 493.88, 587.33, 523.25, 440.00,
+      261.63, 329.63, 440.00, 493.88, 329.63, 523.25, 493.88, 440.00
+    ];
+    let noteIndex = 0;
+
+    function playPianoTone() {
+      if (!audioCtx) return;
+      const freq = melody[noteIndex % melody.length];
+      noteIndex++;
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+
+      gain.gain.setValueAtTime(0.6, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.45);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.45);
+    }
+
+    function playErrorTone() {
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(130, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.8, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.3);
+    }
+
+    // 螢幕自適應尺寸
+    function resize() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      canvas.width = rect.width;
+      canvas.height = rect.height;
+      width = canvas.width;
+      height = canvas.height;
+      colWidth = width / COLS;
+      rowHeight = height / ROWS_VISIBLE;
+    }
+
+    window.addEventListener('resize', () => {
+      resize();
+      draw();
+    });
+    resize();
+
+    // 產生單排方塊
+    function createRow(y, isStart = false) {
+      const blackCol = Math.floor(Math.random() * COLS);
+      return {
+        y: y,
+        blackCol: blackCol,
+        clicked: false,
+        failedCol: null,
+        isStart: isStart
+      };
+    }
+
+    function initGame() {
+      score = 0;
+      speed = 3.2;
+      noteIndex = 0;
+      rows = [];
+      scoreBoard.textContent = score;
+
+      // 底部第 1 排為「開始」方塊
+      rows.push(createRow(height - rowHeight, true));
+
+      // 向上鋪設其餘方塊
+      for (let i = 1; i < ROWS_VISIBLE + 3; i++) {
+        rows.push(createRow(height - (i + 1) * rowHeight, false));
+      }
+    }
+
+    // 繪製畫面
+    function draw() {
+      ctx.clearRect(0, 0, width, height);
+
+      // 繪製方塊
+      rows.forEach(row => {
+        for (let col = 0; col < COLS; col++) {
+          const x = col * colWidth;
+
+          if (col === row.blackCol) {
+            // 黑塊（被踩中後變淡灰）
+            ctx.fillStyle = row.clicked ? '#cbd5e1' : '#1e293b';
+          } else if (col === row.failedCol) {
+            // 點錯的白塊變紅
+            ctx.fillStyle = '#ef4444';
+          } else {
+            // 一般白塊
+            ctx.fillStyle = '#ffffff';
+          }
+
+          ctx.fillRect(x, row.y, colWidth, rowHeight);
+
+          // 若為未踩的開始塊，繪製「開始」提示文字
+          if (row.isStart && !row.clicked && col === row.blackCol) {
+            ctx.fillStyle = '#fbbf24';
+            ctx.font = 'bold 22px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('開始', x + colWidth / 2, row.y + rowHeight / 2 - 8);
+            ctx.font = 'bold 12px sans-serif';
+            ctx.fillText('START', x + colWidth / 2, row.y + rowHeight / 2 + 12);
+          }
+
+          // 繪製分隔格線
+          ctx.strokeStyle = '#e2e8f0';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x, row.y, colWidth, rowHeight);
+        }
+      });
+    }
+
+    // 遊戲主迴圈
+    function update() {
+      if (!isPlaying) return;
+
+      // 移動所有行
+      for (let i = 0; i < rows.length; i++) {
+        rows[i].y += speed;
+      }
+
+      // 檢查最底部的行是否掉出螢幕
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        if (row.y >= height) {
+          if (!row.clicked) {
+            // 漏踩黑塊 -> 失敗
+            gameOver();
+            return;
+          }
+          // 移除到底部的行，並在最頂端補上新的一行
+          rows.splice(i, 1);
+          const topRowY = rows[rows.length - 1].y;
+          rows.push(createRow(topRowY - rowHeight, false));
+          i--;
+        }
+      }
+
+      draw();
+      animationId = requestAnimationFrame(update);
+    }
+
+    // 點擊判定（以最底部的未點擊黑塊為目標）
+    function handleTap(clientX, clientY) {
+      if (Date.now() < ignoreClickUntil) return;
+
+      const rect = canvas.getBoundingClientRect();
+      const clickX = clientX - rect.left;
+      const clickY = clientY - rect.top;
+      const clickedCol = Math.floor(clickX / colWidth);
+      if (clickedCol < 0 || clickedCol >= COLS) return;
+
+      // 尋找當前畫面上最靠下方的未點擊行（即下一個必須彈奏的音符）
+      let targetRow = null;
+      let maxY = -Infinity;
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        if (!r.clicked && r.y > maxY) {
+          maxY = r.y;
+          targetRow = r;
+        }
+      }
+
+      if (!targetRow) return;
+
+      // 準備狀態：等待玩家點擊底部的「開始」方塊
+      if (isReady && !isPlaying) {
+        if (clickedCol === targetRow.blackCol) {
+          targetRow.clicked = true;
+          score = 1;
+          scoreBoard.textContent = score;
+          playPianoTone();
+          isReady = false;
+          isPlaying = true;
+          readyHint.classList.add('hide');
+          draw();
+          animationId = requestAnimationFrame(update);
+        }
+        return;
+      }
+
+      if (!isPlaying) return;
+
+      // 進行中狀態：檢查是否踩對當前音符的黑塊列
+      if (clickedCol === targetRow.blackCol) {
+        // 成功踩到黑塊
+        targetRow.clicked = true;
+        score++;
+        scoreBoard.textContent = score;
+        playPianoTone();
+
+        // 平滑加速
+        speed = 3.2 + Math.min(8.5, Math.floor(score / 4) * 0.3);
+        draw();
+      } else {
+        // 踩到白塊 -> 失敗
+        targetRow.failedCol = clickedCol;
+        playErrorTone();
+        draw();
+        gameOver();
+      }
+    }
+
+    // 輸入監聽（滑鼠、觸控與鍵盤）
+    let lastTouchTime = 0;
+    canvas.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      if (Date.now() - lastTouchTime < 450) return;
+      handleTap(e.clientX, e.clientY);
+    });
+
+    canvas.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      lastTouchTime = Date.now();
+      const touch = e.changedTouches[0];
+      if (touch) {
+        handleTap(touch.clientX, touch.clientY);
+      }
+    }, { passive: false });
+
+    window.addEventListener('keydown', (e) => {
+      const keyMap = { 'd': 0, 'D': 0, 'f': 1, 'F': 1, 'j': 2, 'J': 2, 'k': 3, 'K': 3, '1': 0, '2': 1, '3': 2, '4': 3 };
+      if (keyMap[e.key] !== undefined) {
+        e.preventDefault();
+        const col = keyMap[e.key];
+        const rect = canvas.getBoundingClientRect();
+        const fakeX = rect.left + col * colWidth + colWidth / 2;
+        handleTap(fakeX, rect.top + height / 2);
+      } else if (e.code === 'Space' || e.key === 'Enter') {
+        if (!isPlaying && !isReady) {
+          startGame();
+        }
+      }
+    });
+
+    // 遊戲開始 / 結束
+    function startGame(e) {
+      if (e) e.stopPropagation();
+      initAudio();
+      startScreen.classList.add('hide');
+      gameOverScreen.classList.add('hide');
+      initGame();
+      isReady = true;
+      isPlaying = false;
+      ignoreClickUntil = Date.now() + 250;
+      readyHint.classList.remove('hide');
+      draw();
+    }
+
+    function gameOver() {
+      isPlaying = false;
+      isReady = false;
+      cancelAnimationFrame(animationId);
+
+      // 儲存最高分
+      const bestScore = Math.max(score, localStorage.getItem('piano_best_score') || 0);
+      localStorage.setItem('piano_best_score', bestScore);
+
+      finalScoreEl.textContent = `得分：${score}`;
+      bestScoreEl.textContent = `歷史最高：${bestScore}`;
+      readyHint.classList.add('hide');
+      gameOverScreen.classList.remove('hide');
+    }
+
+    startBtn.addEventListener('click', startGame);
+    restartBtn.addEventListener('click', startGame);
+  </script>
+</body>
+</html>
