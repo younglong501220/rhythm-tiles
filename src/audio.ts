@@ -1,5 +1,5 @@
 /**
- * Web Audio API synthesizer for Piano Tiles
+ * Web Audio API synthesizer for Rhythm Tiles
  * Provides realistic acoustic piano synthesis and Für Elise melody progression
  */
 

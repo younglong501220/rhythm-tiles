@@ -40,7 +40,7 @@ export default function App() {
           </div>
           <div>
             <h1 className="text-sm font-bold text-white tracking-wide flex items-center gap-1.5">
-              別踩白塊兒 <span className="text-[10px] text-rose-400 bg-rose-500/10 px-1.5 py-0.5 rounded border border-rose-500/20">鋼琴塊</span>
+              黑塊節奏 <span className="text-[10px] text-rose-400 bg-rose-500/10 px-1.5 py-0.5 rounded border border-rose-500/20">節奏琴塊</span>
             </h1>
           </div>
         </div>

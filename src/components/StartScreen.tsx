@@ -17,7 +17,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({ bestScore, onStart }) 
       </div>
 
       <h1 className="text-3xl sm:text-4xl font-black tracking-wider text-center text-white mb-2">
-        別踩白塊兒
+        黑塊節奏
       </h1>
       <p className="text-sm sm:text-base text-slate-300 font-medium text-center mb-6 max-w-xs">
         點擊黑塊，即時彈奏《給愛麗絲》美妙鋼琴曲！

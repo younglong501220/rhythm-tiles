@@ -1,6 +1,5 @@
 {
-  "name": "別踩白塊兒 - 鋼琴塊 (Piano Tiles)",
-  "description": "HTML5 Canvas 與 Web Audio API 製作的《別踩白塊兒 / 鋼琴塊》街機遊戲，即時合成《給愛麗絲》鋼琴旋律，支援滑鼠、觸控與鍵盤操作。",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "name": "黑塊節奏 Rhythm Tiles",
+  "description": "原創節奏點擊街機遊戲：Canvas 畫面與 Web Audio 即時合成音符，多種模式與最佳紀錄。",
+  "requestFramePermissions": []
 }
