@@ -1,17 +1,15 @@
 import React from 'react';
-import { Volume2, VolumeX, Maximize2, Download, Info } from 'lucide-react';
+import { Volume2, VolumeX, Maximize2, Info } from 'lucide-react';
 
 interface GameControlsProps {
   isMuted: boolean;
   onToggleMute: () => void;
-  onDownloadHtml: () => void;
   onToggleFullscreen: () => void;
 }
 
 export const GameControls: React.FC<GameControlsProps> = ({
   isMuted,
   onToggleMute,
-  onDownloadHtml,
   onToggleFullscreen,
 }) => {
   return (
@@ -34,14 +32,6 @@ export const GameControls: React.FC<GameControlsProps> = ({
         <Maximize2 className="w-4 h-4" />
       </button>
 
-      <button
-        onClick={onDownloadHtml}
-        title="下載原始單檔 piano_tiles.html"
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 transition-colors text-xs font-medium cursor-pointer"
-      >
-        <Download className="w-3.5 h-3.5 text-pink-400" />
-        <span className="hidden sm:inline">下載 HTML 單檔</span>
-      </button>
     </div>
   );
 };

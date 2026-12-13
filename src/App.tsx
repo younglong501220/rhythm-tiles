@@ -2,7 +2,7 @@ import React, { useState, useCallback } from 'react';
 import { PianoTilesGame } from './components/PianoTilesGame';
 import { GameControls } from './components/GameControls';
 import { soundEngine } from './audio';
-import { Music2, ExternalLink, Keyboard } from 'lucide-react';
+import { Music2, Keyboard } from 'lucide-react';
 
 export default function App() {
   const [isMuted, setIsMuted] = useState(false);
@@ -13,14 +13,6 @@ export default function App() {
     soundEngine.setMuted(nextMuted);
   }, [isMuted]);
 
-  const handleDownloadHtml = useCallback(() => {
-    const link = document.createElement('a');
-    link.href = '/piano_tiles.html';
-    link.download = 'piano_tiles.html';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  }, []);
 
   const handleToggleFullscreen = useCallback(() => {
     if (!document.fullscreenElement) {
@@ -48,7 +40,6 @@ export default function App() {
         <GameControls
           isMuted={isMuted}
           onToggleMute={handleToggleMute}
-          onDownloadHtml={handleDownloadHtml}
           onToggleFullscreen={handleToggleFullscreen}
         />
       </header>
@@ -65,16 +56,6 @@ export default function App() {
           <span>電腦鍵盤支援：<strong className="text-slate-300">D F J K</strong> 或 <strong className="text-slate-300">1 2 3 4</strong></span>
         </div>
 
-        <a
-          href="/piano_tiles.html"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-slate-400 hover:text-rose-400 transition-colors"
-          title="以獨立原始單檔開啟"
-        >
-          <span>獨立單檔</span>
-          <ExternalLink className="w-3 h-3" />
-        </a>
       </footer>
     </div>
   );
